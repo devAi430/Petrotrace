@@ -1,0 +1,5 @@
+ts,site_id,asset_id,metric,value,unit
+2024-01-01T00:00:00Z,HOU-T1,PUMP-001,pressure,650,psi
+2024-01-01T00:00:10Z,HOU-T1,PUMP-001,pressure,655,psi
+2024-01-01T00:00:20Z,HOU-T1,PUMP-001,pressure,648,psi
+2024-01-01T00:00:30Z,HOU-T1,PUMP-001,pressure,1100,psi

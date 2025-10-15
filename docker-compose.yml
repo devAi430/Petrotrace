@@ -1,0 +1,138 @@
+version: '3.8'
+
+services:
+  redpanda:
+    image: redpandadata/redpanda:v24.2.1
+    container_name: petrotrace-redpanda
+    command:
+      - redpanda start
+      - --smp=1
+      - --overprovisioned
+      - --node-id=0
+      - --check=false
+      - --kafka-addr=PLAINTEXT://0.0.0.0:9092
+      - --advertise-kafka-addr=PLAINTEXT://redpanda:9092
+      - --pandaproxy-addr=0.0.0.0:8082
+      - --advertise-pandaproxy-addr=redpanda:8082
+      - --schema-registry-addr=0.0.0.0:8081
+      - --advertise-schema-registry-addr=redpanda:8081
+    ports:
+      - "9092:9092"
+      - "8082:8082"
+      - "8081:8081"
+    healthcheck:
+      test: ["CMD", "rpk", "cluster", "health", "--brokers=localhost:9092"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    deploy:
+      resources:
+        limits:
+          memory: 1G
+          cpus: '0.5'
+    networks:
+      - petrotrace-net
+
+  redpanda-console:
+    image: redpandadata/console:v2.6.0
+    container_name: petrotrace-console
+    environment:
+      KAFKA_BROKERS: redpanda:9092
+      KAFKA_SCHEMAREGISTRY_ENABLED: true
+      KAFKA_SCHEMAREGISTRY_URLS: http://redpanda:8081
+    ports:
+      - "8080:8080"
+    depends_on:
+      redpanda:
+        condition: service_healthy
+    networks:
+      - petrotrace-net
+
+  minio:
+    image: quay.io/minio/minio:RELEASE.2024-08-29T01-40-52Z
+    container_name: petrotrace-minio
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-minio}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-minio123}
+      MINIO_PROMETHEUS_AUTH_TYPE: public
+    ports:
+      - "9000:9000"
+      - "9001:9001"
+    volumes:
+      - minio-data:/data
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:9000/minio/health/live"]
+      interval: 30s
+      timeout: 20s
+      retries: 3
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+          cpus: '0.25'
+    networks:
+      - petrotrace-net
+
+  mc:
+    image: quay.io/minio/mc:RELEASE.2024-08-26T10-49-58Z
+    container_name: petrotrace-mc
+    depends_on:
+      minio:
+        condition: service_healthy
+    entrypoint: ["/bin/sh", "-c"]
+    command: |
+      'while ! (mc alias set local http://minio:9000 ${MINIO_ROOT_USER:-minio} ${MINIO_ROOT_PASSWORD:-minio123}) do sleep 1; done;
+       mc mb --ignore-existing local/og-raw;
+       mc mb --ignore-existing local/og-curated;
+       mc mb --ignore-existing local/og-anomalies;
+       mc mb --ignore-existing local/og-models;
+       mc policy set public local/og-raw;
+       mc policy set public local/og-curated;
+       mc policy set public local/og-anomalies;
+       echo "MinIO buckets created successfully";
+       tail -f /dev/null'
+    networks:
+      - petrotrace-net
+
+  prometheus:
+    image: prom/prometheus:v2.47.0
+    container_name: petrotrace-prometheus
+    ports:
+      - "9090:9090"
+    volumes:
+      - ./observability/prometheus.yml:/etc/prometheus/prometheus.yml
+      - prometheus-data:/prometheus
+    command:
+      - '--config.file=/etc/prometheus/prometheus.yml'
+      - '--storage.tsdb.path=/prometheus'
+      - '--web.console.libraries=/etc/prometheus/console_libraries'
+      - '--web.console.templates=/etc/prometheus/consoles'
+      - '--storage.tsdb.retention.time=200h'
+      - '--web.enable-lifecycle'
+    networks:
+      - petrotrace-net
+
+  grafana:
+    image: grafana/grafana:10.1.0
+    container_name: petrotrace-grafana
+    ports:
+      - "3000:3000"
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_PASSWORD:-admin}
+    volumes:
+      - grafana-data:/var/lib/grafana
+      - ./observability/grafana/dashboards:/etc/grafana/provisioning/dashboards
+      - ./observability/grafana/datasources:/etc/grafana/provisioning/datasources
+    networks:
+      - petrotrace-net
+
+volumes:
+  minio-data:
+  prometheus-data:
+  grafana-data:
+
+networks:
+  petrotrace-net:
+    driver: bridge

@@ -1,0 +1,21 @@
+{
+  "title": "OG Telemetry \u2013 Pipeline & Anomalies",
+  "description": "Key metrics for ingest, Spark micro-batches, and anomaly counts",
+  "widgets": [
+    {
+      "type": "timeseries",
+      "metric": "pipeline.ingest.records",
+      "aggregator": "sum"
+    },
+    {
+      "type": "timeseries",
+      "metric": "pipeline.spark.microbatch.rows",
+      "aggregator": "sum"
+    },
+    {
+      "type": "timeseries",
+      "metric": "pipeline.anomalies.count",
+      "aggregator": "sum"
+    }
+  ]
+}

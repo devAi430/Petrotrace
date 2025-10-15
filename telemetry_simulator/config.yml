@@ -1,0 +1,12 @@
+sites:
+  - id: HOU-T1
+    name: Houston Terminal 1
+  - id: OKC-P2
+    name: Oklahoma City Pump 2
+assets:
+  - id: PUMP-001
+    metrics: [pressure, temperature, flow, vibration]
+  - id: COMP-009
+    metrics: [pressure, temperature, vibration]
+publish_hz: 5   # messages per second
+anomaly_rate: 0.01
